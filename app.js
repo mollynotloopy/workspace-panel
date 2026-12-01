@@ -1715,7 +1715,8 @@ function updateBankedHint() {
   }
 }
 
-const TIMER_AUTO_PAUSE_SECONDS = 90 * 60;
+// No cap: the timer keeps running until you pause or reset it yourself.
+const TIMER_AUTO_PAUSE_SECONDS = Infinity;
 
 function syncTimerFromClock() {
   if (!timerRunning || timerStartTimestamp === null) return;
@@ -1978,7 +1979,7 @@ document.getElementById("timer-complete").addEventListener("click", () => {
 
 /* ===================== Free timer ===================== */
 const FREE_TIMER_KEY = "molly-panel-free-timer-v1";
-const FREE_TIMER_AUTO_PAUSE_SECONDS = 3 * 60 * 60;
+const FREE_TIMER_AUTO_PAUSE_SECONDS = Infinity; // no cap
 let freeTimer = loadJSON(FREE_TIMER_KEY, null);
 if (!freeTimer || typeof freeTimer.accumulated !== "number") freeTimer = { accumulated: 0, startedAt: null };
 let freeTimerInterval = null;
