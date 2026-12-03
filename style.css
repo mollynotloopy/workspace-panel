@@ -1944,3 +1944,15 @@ a.template-save-btn { text-decoration: none; margin-left: 12px; }
 .dl-text { display: flex; flex-direction: column; min-width: 0; font-size: 13.5px; }
 .dl-text small { font-size: 11px; color: var(--text-sub); }
 .dl-inline { margin-top: 12px; }
+
+/* timer subtask + per-day editor */
+.timer-step { margin-top: 10px; }
+.timer-step select { width: 100%; font-family: inherit; font-size: 14px; padding: 8px 10px; background: var(--bg-input); color: var(--text-main); border: 2px solid var(--outline); }
+.daily-bar-col { cursor: pointer; }
+.daily-bar-col:hover .daily-bar-track { outline: 2px solid var(--accent); }
+.worked-date { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-sub); }
+.worked-date input { font-family: inherit; padding: 4px 6px; background: var(--bg-input); color: var(--text-main); border: 2px solid var(--outline); }
+.worked-stepline { display: flex; align-items: center; gap: 6px; font-size: 11.5px; margin-top: 3px; }
+.worked-stepline .sub-box { cursor: pointer; padding: 0; }
+.worked-add { flex-wrap: wrap; }
+.worked-add #worked-add-step { flex-basis: 100%; order: -1; }

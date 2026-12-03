@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=25" />
+<link rel="stylesheet" href="style.css?v=26" />
 </head>
 <body>
 
@@ -212,7 +212,7 @@
 
       <section class="card daily-card">
         <div class="daily-card-head">
-          <h2>Daily Focus</h2>
+          <h2>Daily Focus <small class="field-hint">click a day to see or edit it</small></h2>
           <span class="daily-bars-total" id="daily-bars-total"></span>
         </div>
         <div class="daily-bars" id="daily-bars"></div>
@@ -241,6 +241,10 @@
           <select id="pomodoro-task-select">
             <option value="">Select a task...</option>
           </select>
+          <div class="timer-step" id="timer-step-row" style="display:none;">
+            <label class="field-label" for="pomo-step-select">Subtask</label>
+            <select id="pomo-step-select"></select>
+          </div>
           <p class="timer-banked-hint" id="timer-banked-hint" style="display:none;"></p>
 
           <div class="timer-display">
@@ -611,14 +615,16 @@
 <div class="modal-overlay" id="worked-overlay">
   <div class="modal worked-modal">
     <div class="modal-header">
-      <h2>Worked today</h2>
+      <h2 id="worked-title">Worked today</h2>
       <button class="icon-btn" id="worked-close">&times;</button>
     </div>
     <p class="settings-note">Timer sessions, finished checklist steps and time you log in a task all land here. Edit a number to correct it; it replaces, it doesn't add.</p>
+    <label class="worked-date">Day <input type="date" id="worked-date" /></label>
     <div class="worked-list" id="worked-list"></div>
     <div class="worked-total" id="worked-total"></div>
     <div class="worked-add">
       <select id="worked-add-task"></select>
+      <select id="worked-add-step" style="display:none;"></select>
       <input type="number" id="worked-add-min" min="1" step="1" placeholder="min" />
       <button type="button" class="btn-secondary" id="worked-add-btn">Add</button>
     </div>
@@ -759,6 +765,6 @@
 </div>
 
 <script src="firebase-config.js?v=1"></script>
-<script src="app.js?v=34"></script>
+<script src="app.js?v=35"></script>
 </body>
 </html>

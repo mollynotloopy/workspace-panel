@@ -1772,7 +1772,9 @@ function populateTimerTaskSelect() {
   const current = select.value;
   const today = todayStr();
   select.innerHTML = `<option value="">Select a task...</option>`;
-  const eligible = tasks.filter(t => isWorkableToday(t, today));
+  // today's work first, plus big tasks that still have open subtasks (so any step can be timed)
+  const eligible = tasks.filter(t => isWorkableToday(t, today) ||
+    (!t.completed && !t.archived && isBigTask(t) && t.startDate <= today && (t.subtasks || []).some(x => !x.done)));
   const orderIndex = new Map(priorityQueueOrder.map((id, i) => [id, i]));
   eligible
     .sort((a, b) => {
@@ -1784,14 +1786,44 @@ function populateTimerTaskSelect() {
       const opt = document.createElement("option");
       opt.value = t.id;
       const overdueTag = t.dueDate && t.dueDate < today ? " — Overdue" : "";
-      const st = openStepFor(t, today);
-      opt.textContent = `${t.title} (${t.category})${overdueTag}${st ? " ▸ " + st.text : ""}`;
+      opt.textContent = `${t.title} (${t.category})${overdueTag}`;
       select.appendChild(opt);
     });
   if (current && eligible.some(t => t.id === current)) {
     select.value = current;
   }
+  renderTimerSteps();
   if (typeof updateTimerDisplay === "function" && timerTaskId) updateTimerDisplay();
+}
+
+const TIMER_STEP_KEY = "molly-panel-timer-step-v1";
+let timerStepChoice = null; // { taskId, stepId } ; stepId "" = whole task
+function timerStep() {
+  const t = currentTimerTask();
+  if (!t) return null;
+  const open = (t.subtasks || []).filter(x => !x.done);
+  if (!open.length) return null;
+  if (timerStepChoice === null) { try { timerStepChoice = JSON.parse(localStorage.getItem(TIMER_STEP_KEY)) || {}; } catch (_) { timerStepChoice = {}; } }
+  if (timerStepChoice.taskId === t.id) {
+    if (timerStepChoice.stepId === "") return null;
+    const picked = open.find(x => x.id === timerStepChoice.stepId);
+    if (picked) return picked;
+  }
+  return openStepFor(t, todayStr()) || open[0];
+}
+function renderTimerSteps() {
+  const row = document.getElementById("timer-step-row");
+  if (!row) return;
+  const t = currentTimerTask();
+  const open = t ? (t.subtasks || []).filter(x => !x.done) : [];
+  row.style.display = open.length ? "block" : "none";
+  const cur = timerStep();
+  const sel = document.getElementById("pomo-step-select");
+  if (open.length && document.activeElement !== sel) {
+    sel.innerHTML = open.map(x => `<option value="${x.id}">${escapeHtml(x.text)}${x.minutes ? " · " + formatMinutesLabel(Number(x.minutes)) : ""}${x.day ? " · " + new Date(x.day + "T12:00:00").toLocaleDateString(undefined, { weekday: "short" }) : ""}</option>`).join("") + `<option value="">Whole task (completes everything)</option>`;
+    sel.value = cur ? cur.id : "";
+  }
+  document.getElementById("timer-complete").textContent = cur ? "Finish Subtask" : "Complete Task";
 }
 
 function currentTimerTask() {
@@ -1813,7 +1845,7 @@ function updateTimerDisplay() {
   const estimateLabel = document.getElementById("timer-estimate-label");
   const alertBox = document.getElementById("timer-alert");
 
-  const tStep = task ? openStepFor(task, todayStr()) : null;
+  const tStep = task ? timerStep() : null;
   const stepMin = tStep && Number(tStep.minutes) > 0 ? Number(tStep.minutes) : 0;
   const targetMin = task ? (stepMin || Number(task.estimate) || 0) : 0;
   if (task && targetMin) {
@@ -1871,7 +1903,7 @@ function renderSessionList() {
     const task = tasks.find(t => t.id === s.taskId);
     const label = s.name
       ? `${s.name} (${s.category})`
-      : (task ? task.title : "Deleted task") + (s.fromSteps ? " (finished steps)" : "");
+      : (task ? task.title : "Deleted task") + (s.fromSteps ? " (finished steps)" : s.note ? " ▸ " + s.note : "");
     return `
       <div class="session-item">
         <span class="session-task">${escapeHtml(label)}</span>
@@ -1894,6 +1926,8 @@ document.getElementById("pomodoro-task-select").addEventListener("change", (e) =
   timerTaskId = e.target.value;
   timerSeconds = timerTaskId ? (timerBankedSeconds[timerTaskId] || 0) : 0;
   timerAlerted = false;
+  document.getElementById("pomo-step-select").blur();
+  renderTimerSteps();
   document.getElementById("timer-alert").classList.remove("show");
   document.getElementById("timer-toggle").disabled = !timerTaskId;
   document.getElementById("timer-complete").style.display = timerSeconds > 0 ? "inline-block" : "none";
@@ -1949,6 +1983,8 @@ document.getElementById("timer-complete").addEventListener("click", () => {
   timerStartTimestamp = null;
 
   const minutes = Math.max(1, Math.round(timerSeconds / 60));
+  const step = timerStep();
+  if (step) { finishTimedStep(task, step, minutes); return; }
   sessions.push({ id: uid(), taskId: task.id, category: task.category, date: todayStr(), minutes });
   saveSessions();
 
@@ -1975,6 +2011,41 @@ document.getElementById("timer-complete").addEventListener("click", () => {
   renderAll();
   checkAchievements();
   catCheer(task);
+});
+
+// log the timed minutes and tick that subtask; the big task itself stays open
+function finishTimedStep(task, step, minutes) {
+  step.done = true;
+  step.doneOn = todayStr();
+  step.timed = true; // its real time is logged below, so it isn't also credited from its planned minutes
+  sessions.push({ id: uid(), taskId: task.id, category: task.category, date: todayStr(), minutes, stepTimed: true, note: step.text });
+  if (!task.status || task.status === "not-started") task.status = "ongoing";
+  saveTasks();
+  saveSessions();
+  delete timerBankedSeconds[task.id];
+  saveTimerBank();
+  timerSeconds = 0;
+  timerAlerted = false;
+  timerStepChoice = {};
+  document.getElementById("timer-toggle").textContent = "Start";
+  document.getElementById("timer-alert").classList.remove("show");
+  document.getElementById("timer-complete").style.display = "none";
+  saveTaskTimerState();
+  renderAll();
+  updateTimerDisplay();
+  const left = task.subtasks.filter(x => !x.done).length;
+  showSimpleToast("Subtask finished", `“${step.text}” ticked · ${minutes} min logged. ${left ? left + " left." : "All subtasks done — set the task to Completed when you're ready."}`);
+  checkAchievements();
+  catCheer(task);
+}
+document.getElementById("pomo-step-select").addEventListener("change", (e) => {
+  timerStepChoice = { taskId: timerTaskId, stepId: e.target.value };
+  try { localStorage.setItem(TIMER_STEP_KEY, JSON.stringify(timerStepChoice)); } catch (_) {}
+  e.target.blur();
+  timerAlerted = false;
+  document.getElementById("timer-alert").classList.remove("show");
+  renderTimerSteps();
+  updateTimerDisplay();
 });
 
 /* ===================== Free timer ===================== */
@@ -2204,6 +2275,7 @@ function applyTaskTimerState() {
     toggleBtn.disabled = true;
     toggleBtn.textContent = "Start";
     completeBtn.style.display = "none";
+    renderTimerSteps();
     updateTimerDisplay();
     return;
   }
@@ -2225,6 +2297,7 @@ function applyTaskTimerState() {
     toggleBtn.textContent = "Start";
     completeBtn.style.display = timerSeconds > 0 ? "inline-block" : "none";
   }
+  renderTimerSteps();
   updateTimerDisplay();
 }
 
@@ -2362,7 +2435,7 @@ function renderDailyBars(range) {
   box.innerHTML = days.map(d => {
     const pct = Math.round((d.minutes / max) * 100);
     return `
-      <div class="daily-bar-col${d.ds === today ? " is-today" : ""}${d.ds > today ? " is-future" : ""}" title="${d.ds}: ${formatMinutesLabel(d.minutes) === "0h" ? "0m" : formatMinutesLabel(d.minutes)} tracked, ${d.done} task${d.done === 1 ? "" : "s"} done">
+      <div class="daily-bar-col${d.ds === today ? " is-today" : ""}${d.ds > today ? " is-future" : ""}" data-date="${d.ds}" title="${d.ds}: ${formatMinutesLabel(d.minutes) === "0h" ? "0m" : formatMinutesLabel(d.minutes)} tracked, ${d.done} task${d.done === 1 ? "" : "s"} done">
         <span class="daily-bar-value">${d.minutes ? formatMinutesLabel(d.minutes) : ""}</span>
         <div class="daily-bar-track"><div class="daily-bar-fill" style="height:${d.minutes ? Math.max(pct, 4) : 0}%"></div></div>
         <span class="daily-bar-label">${d.label}</span>
@@ -2945,6 +3018,7 @@ function cleanSubtasks(arr, fresh) {
       if (!fresh && x.day && /^\d{4}-\d{2}-\d{2}$/.test(x.day)) o.day = x.day;
       if (!fresh && Number(x.minutes) > 0) o.minutes = Math.round(Number(x.minutes));
       if (!fresh && o.done && x.doneOn !== undefined) o.doneOn = x.doneOn;
+      if (!fresh && o.done && x.timed) o.timed = true;
       return o;
     });
 }
@@ -4642,7 +4716,7 @@ function renderMonth() {
 
 /* ===================== Worked today: one source of truth ===================== */
 function finishedStepMinutes(t, day) {
-  return (t.subtasks || []).reduce((a, x) => a + (x.done && x.doneOn === day ? (Number(x.minutes) || 0) : 0), 0);
+  return (t.subtasks || []).reduce((a, x) => a + (x.done && !x.timed && x.doneOn === day ? (Number(x.minutes) || 0) : 0), 0);
 }
 // Finished checklist steps count as time worked. Per task and day there is one "top-up" entry that
 // only fills the gap between the finished steps' minutes and what the timer / manual log already hold,
@@ -4658,11 +4732,11 @@ function reconcileStepTime() {
   tasks.forEach(t => {
     (t.subtasks || []).forEach(x => {
       if (x.done && x.doneOn === undefined) { x.doneOn = today; }
-      else if (!x.done && x.doneOn !== undefined) delete x.doneOn;
+      else if (!x.done) { delete x.doneOn; delete x.timed; }
     });
     const mine = sessions.filter(s => s.date === today && s.taskId === t.id);
     const top = mine.find(s => s.fromSteps);
-    const real = mine.reduce((a, s) => a + (s.fromSteps ? 0 : (Number(s.minutes) || 0)), 0);
+    const real = mine.reduce((a, s) => a + (s.fromSteps || s.stepTimed ? 0 : (Number(s.minutes) || 0)), 0);
     const edit = t.timeEdit && t.timeEdit.date === today ? t.timeEdit : { covers: 0, base: 0 };
     const want = Math.max(0, finishedStepMinutes(t, today) - edit.covers - Math.max(0, real - edit.base));
     if (want === (top ? Number(top.minutes) : 0)) return;
@@ -4682,73 +4756,122 @@ function migrateStepDoneDates() {
   }));
   return touched;
 }
-function todaysMinutesFor(taskId) {
-  const today = todayStr();
-  return sessions.filter(s => s.date === today && s.taskId === taskId).reduce((a, s) => a + (Number(s.minutes) || 0), 0);
+function minutesLogged(day, taskId) {
+  return sessions.filter(s => s.date === day && s.taskId === taskId).reduce((a, s) => a + (Number(s.minutes) || 0), 0);
 }
-// replace today's logged time for a task with a single consolidated session
-function setTodayMinutes(taskId, minutes, task) {
-  const today = todayStr();
+function todaysMinutesFor(taskId) { return minutesLogged(todayStr(), taskId); }
+// replace one day's logged time for a task with a single consolidated session
+function setDayMinutes(day, taskId, minutes, task) {
   const edited = task || tasks.find(x => x.id === taskId);
+  const m = Math.max(0, Math.round(Number(minutes) || 0));
   // remember what the finished steps accounted for, so a correction isn't topped back up
-  if (edited) edited.timeEdit = { date: today, covers: finishedStepMinutes(edited, today), base: Math.max(0, Math.round(Number(minutes) || 0)) };
-  const mine = sessions.filter(s => s.date === today && s.taskId === taskId);
+  if (edited && day === todayStr()) edited.timeEdit = { date: day, covers: finishedStepMinutes(edited, day), base: m };
+  const mine = sessions.filter(s => s.date === day && s.taskId === taskId);
   const first = mine[0];
-  sessions = sessions.filter(s => !(s.date === today && s.taskId === taskId));
-  const m = Math.round(Number(minutes) || 0);
+  sessions = sessions.filter(s => !(s.date === day && s.taskId === taskId));
   if (m > 0) {
-    const tk = task || tasks.find(x => x.id === taskId);
-    const rec = { id: first ? first.id : uid(), taskId, category: (first && first.category) || (tk && tk.category) || "", date: today, minutes: m };
+    const rec = { id: first ? first.id : uid(), taskId, category: (first && first.category) || (edited && edited.category) || "", date: day, minutes: m };
     if (first && first.name) rec.name = first.name;
     sessions.push(rec);
   }
   if (edited) localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
   saveSessions();
 }
-function openWorked() {
+function setTodayMinutes(taskId, minutes, task) { setDayMinutes(todayStr(), taskId, minutes, task); }
+let workedDay = null;
+function openWorked(day) {
+  workedDay = typeof day === "string" ? day : todayStr();
   renderWorked();
   document.getElementById("worked-overlay").classList.add("open");
 }
 function closeWorked() { document.getElementById("worked-overlay").classList.remove("open"); }
-function refreshAfterWorkedEdit() { renderStats(); renderSessionList(); renderWorked(); try { renderWeek(); } catch (_) {} }
+function refreshAfterWorkedEdit() { renderAll(); renderWorked(); }
 function renderWorked() {
-  const today = todayStr();
-  const ids = [...new Set(sessions.filter(s => s.date === today).map(s => s.taskId))];
+  const day = workedDay || todayStr();
+  const isToday = day === todayStr();
+  const nice = new Date(day + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+  document.getElementById("worked-title").textContent = isToday ? "Worked today" : nice;
+  const dateInput = document.getElementById("worked-date");
+  dateInput.max = todayStr();
+  dateInput.value = day;
+  const finished = finishedStepsOn(day, "");
+  const ids = [...new Set([
+    ...sessions.filter(s => s.date === day).map(s => s.taskId),
+    ...finished.map(f => f.t.id),
+    ...tasks.filter(t => t.completed && t.completedOn === day).map(t => t.id),
+  ])];
   const list = document.getElementById("worked-list");
   list.innerHTML = "";
   let total = 0;
-  if (!ids.length) list.innerHTML = `<div class="empty-state">Nothing logged yet today.</div>`;
+  if (!ids.length) list.innerHTML = `<div class="empty-state">Nothing recorded for this day yet. Add it below.</div>`;
   ids.forEach(id => {
     const t = tasks.find(x => x.id === id);
-    const mins = todaysMinutesFor(id);
+    const mins = minutesLogged(day, id);
     total += mins;
-    const row = document.createElement("div");
-    row.className = "worked-row";
-    const first = sessions.find(s => s.date === today && s.taskId === id);
+    const first = sessions.find(s => s.date === day && s.taskId === id);
     const title = t ? t.title : (first && first.name) || "Deleted task";
     const cat = t ? t.category : (first && first.category) || "";
-    row.innerHTML = `<span class="worked-name"><b>${escapeHtml(title)}</b><small>${escapeHtml(cat)}${t && t.estimate ? " · est " + formatMinutesLabel(Number(t.estimate)) : ""}</small></span>
-      <input type="number" min="0" step="1" value="${mins}" title="Minutes today" /><span class="worked-unit">min</span>
-      <button type="button" class="sub-del" title="Remove this time">&times;</button>`;
+    const steps = finished.filter(f => f.t.id === id);
+    const done = t && t.completed && t.completedOn === day;
+    const row = document.createElement("div");
+    row.className = "worked-row";
+    row.innerHTML = `<span class="worked-name"><b>${escapeHtml(title)}</b><small>${escapeHtml(cat)}${done ? " · completed" : ""}</small>${steps.map(f => `<span class="worked-stepline"><button type="button" class="sub-box done" data-i="${f.i}" title="Untick this subtask">&#10003;</button>${escapeHtml(f.x.text)}</span>`).join("")}</span>
+      <input type="number" min="0" step="1" value="${mins}" title="Minutes on this day" /><span class="worked-unit">min</span>
+      <button type="button" class="sub-del" title="Remove this day's time">&times;</button>`;
     const inp = row.querySelector("input");
-    inp.addEventListener("change", () => { setTodayMinutes(id, parseInt(inp.value, 10) || 0, t); refreshAfterWorkedEdit(); });
-    row.querySelector(".sub-del").addEventListener("click", () => { setTodayMinutes(id, 0, t); refreshAfterWorkedEdit(); });
+    inp.addEventListener("change", () => { setDayMinutes(day, id, parseInt(inp.value, 10) || 0, t); refreshAfterWorkedEdit(); });
+    row.querySelector(".sub-del").addEventListener("click", () => { setDayMinutes(day, id, 0, t); refreshAfterWorkedEdit(); });
+    row.querySelectorAll(".worked-stepline .sub-box").forEach(b => b.addEventListener("click", () => {
+      const x = t.subtasks[Number(b.dataset.i)];
+      x.done = false; saveTasks(); refreshAfterWorkedEdit();
+    }));
     list.appendChild(row);
   });
-  document.getElementById("worked-total").textContent = `Total today: ${formatMinutesLabel(total) || "0h"}`;
+  document.getElementById("worked-total").textContent = `Total: ${formatMinutesLabel(total) || "0h"}`;
   const sel = document.getElementById("worked-add-task");
-  const cands = tasks.filter(x => !x.archived && (!x.completed || x.completedOn === today)).slice().sort((a, b) => (a.title || "").localeCompare(b.title || ""));
-  sel.innerHTML = `<option value="">Add time to a task…</option>` + cands.map(x => `<option value="${x.id}">${escapeHtml(x.title)}</option>`).join("");
+  const keep = sel.value;
+  const cands = tasks.filter(x => !x.archived).slice().sort((a, b) => (a.completed - b.completed) || (a.title || "").localeCompare(b.title || ""));
+  sel.innerHTML = `<option value="">Add time to a task…</option>` + cands.map(x => `<option value="${x.id}">${escapeHtml(x.title)}${x.completed ? " (done" + (x.completedOn ? " " + x.completedOn.slice(5) : "") + ")" : ""}</option>`).join("");
+  if (cands.some(x => x.id === keep)) sel.value = keep;
+  renderWorkedSteps();
 }
-document.getElementById("stat-worked-card").addEventListener("click", openWorked);
+function renderWorkedSteps() {
+  const t = tasks.find(x => x.id === document.getElementById("worked-add-task").value);
+  const sel = document.getElementById("worked-add-step");
+  const open = t ? (t.subtasks || []).filter(x => !x.done) : [];
+  sel.style.display = open.length ? "" : "none";
+  sel.innerHTML = `<option value="">No subtask</option>` + open.map(x => `<option value="${x.id}">Finished: ${escapeHtml(x.text)}</option>`).join("");
+}
+document.getElementById("stat-worked-card").addEventListener("click", () => openWorked());
 document.getElementById("stat-worked-card").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openWorked(); } });
+document.getElementById("daily-bars").addEventListener("click", (e) => {
+  const col = e.target.closest(".daily-bar-col");
+  if (!col) return;
+  if (col.dataset.date > todayStr()) { showSimpleToast("Not there yet", "You can log time for today or earlier days."); return; }
+  openWorked(col.dataset.date);
+});
+document.getElementById("worked-date").addEventListener("change", (e) => {
+  if (!e.target.value) return;
+  workedDay = e.target.value > todayStr() ? todayStr() : e.target.value;
+  renderWorked();
+});
+document.getElementById("worked-add-task").addEventListener("change", renderWorkedSteps);
+document.getElementById("worked-add-step").addEventListener("change", (e) => {
+  const t = tasks.find(x => x.id === document.getElementById("worked-add-task").value);
+  const x = t && (t.subtasks || []).find(s => s.id === e.target.value);
+  const box = document.getElementById("worked-add-min");
+  if (x && x.minutes && !box.value) box.value = x.minutes;
+});
 document.getElementById("worked-close").addEventListener("click", closeWorked);
 document.getElementById("worked-overlay").addEventListener("click", (e) => { if (e.target.id === "worked-overlay") closeWorked(); });
 document.getElementById("worked-add-btn").addEventListener("click", () => {
-  const id = document.getElementById("worked-add-task").value;
-  const m = parseInt(document.getElementById("worked-add-min").value, 10);
-  if (!id || !(m > 0)) return;
-  setTodayMinutes(id, todaysMinutesFor(id) + m);
+  const day = workedDay || todayStr();
+  const t = tasks.find(x => x.id === document.getElementById("worked-add-task").value);
+  const m = parseInt(document.getElementById("worked-add-min").value, 10) || 0;
+  const x = t && (t.subtasks || []).find(s => s.id === document.getElementById("worked-add-step").value);
+  if (!t || (!x && !(m > 0))) { showSimpleToast("Nothing to add", "Pick a task, then enter minutes or choose a finished subtask."); return; }
+  if (x) { x.done = true; x.doneOn = day; x.timed = true; saveTasks(); }
+  if (m > 0) setDayMinutes(day, t.id, minutesLogged(day, t.id) + m, t);
   document.getElementById("worked-add-min").value = "";
   refreshAfterWorkedEdit();
 });
