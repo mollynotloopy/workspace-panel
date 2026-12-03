@@ -1956,3 +1956,9 @@ a.template-save-btn { text-decoration: none; margin-left: 12px; }
 .worked-stepline .sub-box { cursor: pointer; padding: 0; }
 .worked-add { flex-wrap: wrap; }
 .worked-add #worked-add-step { flex-basis: 100%; order: -1; }
+
+.worked-new { flex-basis: 100%; order: -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.worked-new input[type="text"] { flex: 1 1 180px; width: auto; }
+.worked-add .worked-new input[type="checkbox"] { width: auto; }
+.worked-stepline.is-open { color: var(--text-sub); }
+.worked-stepline.is-open .sub-box { color: transparent; }
