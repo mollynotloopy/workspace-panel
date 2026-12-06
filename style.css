@@ -1962,3 +1962,7 @@ a.template-save-btn { text-decoration: none; margin-left: 12px; }
 .worked-add .worked-new input[type="checkbox"] { width: auto; }
 .worked-stepline.is-open { color: var(--text-sub); }
 .worked-stepline.is-open .sub-box { color: transparent; }
+
+.same-each { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; font-size: 13px; }
+.same-each input { width: 78px !important; padding: 5px 8px !important; font-family: inherit; text-align: right; border: 2px solid var(--outline); background: var(--bg-input); color: var(--text-main); }
+.same-each-sum { color: var(--text-sub); font-size: 12px; }

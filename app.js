@@ -1177,6 +1177,14 @@ function openModal(taskId = null) {
   renderDayPlan();
   updateEstimateTools();
   document.getElementById("respread-note").style.display = "none";
+  {
+    // reopen with "same every day" filled in when every planned day already has the same time
+    const vals = Object.values(modalDayMinutes);
+    const same = vals.length > 1 && vals.length === dayPlanDays().length && vals.every(v => v === vals[0]);
+    document.getElementById("day-plan-each").value = same ? vals[0] : "";
+    estimateFollowsDays = same;
+    updateEachSummaries();
+  }
   overlay.classList.add("open");
 }
 
@@ -4431,7 +4439,7 @@ function dayPlanDays() {
   const due = document.getElementById("task-due-date").value;
   if (!start || !due || start >= due) return [];
   const days = [];
-  for (let d = start, n = 0; d <= due && n < 45; d = dateShift(d, 1), n++) days.push(d);
+  for (let d = start, n = 0; d <= due && n < 120; d = dateShift(d, 1), n++) days.push(d);
   return days;
 }
 function renderDayPlan() {
@@ -4451,6 +4459,7 @@ function renderDayPlan() {
       const v = parseInt(e.target.value, 10);
       dayPlanManual.add(d);
       if (v > 0) modalDayMinutes[d] = v; else delete modalDayMinutes[d];
+      if (estimateFollowsDays) setEstimateFromDays();
       updateDayPlanTotal();
     });
     list.appendChild(row);
@@ -4475,8 +4484,11 @@ function updateDayPlanTotal() {
   document.getElementById(id).addEventListener("change", renderDayPlan);
 });
 document.getElementById("start-clear").addEventListener("click", renderDayPlan);
-document.getElementById("day-plan-clear").addEventListener("click", () => { modalDayMinutes = {}; dayPlanManual = new Set(); syncDayPlanFromSteps(); renderDayPlan(); });
+document.getElementById("day-plan-clear").addEventListener("click", () => { estimateFollowsDays = false; document.getElementById("day-plan-each").value = ""; updateEachSummaries(); modalDayMinutes = {}; dayPlanManual = new Set(); syncDayPlanFromSteps(); renderDayPlan(); });
 document.getElementById("day-plan-split").addEventListener("click", () => {
+  estimateFollowsDays = false;
+  document.getElementById("day-plan-each").value = "";
+  updateEachSummaries();
   let days = dayPlanDays();
   const est = Number(document.getElementById("task-estimate").value) || 0;
   if (!est) { showSimpleToast("Add an estimate first", "Set the estimated minutes for the whole task, then split it across the days."); return; }
@@ -4494,6 +4506,73 @@ document.getElementById("day-plan-split").addEventListener("click", () => {
     used += base;
   });
   renderDayPlan();
+});
+
+/* ---------- same time every day (big task + recurring) ---------- */
+let estimateFollowsDays = false;
+function eachPlanDays() {
+  let days = dayPlanDays();
+  if (document.getElementById("spread-skip-weekends").checked) {
+    const wk = days.filter(d => { const g = new Date(d + "T12:00:00").getDay(); return g !== 0 && g !== 6; });
+    if (wk.length) days = wk;
+  }
+  return days;
+}
+function setEstimateFromDays() {
+  const total = dayPlanDays().reduce((a, d) => a + (Number(modalDayMinutes[d]) || 0), 0);
+  document.getElementById("task-estimate").value = total || "";
+  estimateManual = true;
+  updateEstimateTools();
+  updateEachSummaries();
+}
+function recurringCount() {
+  const start = document.getElementById("recurring-start").value;
+  const until = document.getElementById("recurring-until").value;
+  const freq = recurringFrequency.value;
+  if (!start || !until || until < start || (freq === "weekly" && !selectedWeekdays.size)) return 0;
+  return generateRecurringDates(start, until, freq, selectedWeekdays).length;
+}
+function updateEachSummaries() {
+  const each = Number(document.getElementById("day-plan-each").value) || 0;
+  const days = eachPlanDays();
+  const total = dayPlanDays().reduce((a, d) => a + (Number(modalDayMinutes[d]) || 0), 0);
+  document.getElementById("day-plan-each-sum").textContent = each
+    ? `${each} min × ${days.length} day${days.length === 1 ? "" : "s"} = ${formatMinutesLabel(total)} total`
+    : "fills every day and adds up the total";
+  const per = Number(document.getElementById("task-estimate").value) || 0;
+  const n = recurringCount();
+  const box = document.getElementById("recurring-each");
+  if (document.activeElement !== box) box.value = per || "";
+  document.getElementById("recurring-each-sum").textContent = !n ? "set the dates to see the total"
+    : per ? `${per} min × ${n} day${n === 1 ? "" : "s"} = ${formatMinutesLabel(per * n)} total` : `${n} day${n === 1 ? "" : "s"}`;
+}
+function applySameEachDay() {
+  const each = parseInt(document.getElementById("day-plan-each").value, 10) || 0;
+  modalDayMinutes = {};
+  const days = eachPlanDays();
+  if (each > 0) days.forEach(d => { modalDayMinutes[d] = each; });
+  estimateFollowsDays = each > 0;
+  dayPlanManual = new Set(each > 0 ? dayPlanDays() : []);
+  renderDayPlan();
+  setEstimateFromDays();
+  updateDayPlanTotal();
+}
+document.getElementById("day-plan-each").addEventListener("input", applySameEachDay);
+document.getElementById("spread-skip-weekends").addEventListener("change", () => { if (estimateFollowsDays) applySameEachDay(); });
+["task-start-date", "task-due-date"].forEach(id => {
+  document.getElementById(id).addEventListener("change", () => { if (estimateFollowsDays) applySameEachDay(); });
+});
+document.getElementById("recurring-each").addEventListener("input", (e) => {
+  document.getElementById("task-estimate").value = e.target.value;
+  estimateManual = true;
+  updateEstimateTools();
+  updateEachSummaries();
+});
+document.getElementById("task-estimate").addEventListener("input", () => { estimateFollowsDays = false; updateEachSummaries(); });
+["input", "change", "click"].forEach(type => {
+  document.getElementById("recurring-section").addEventListener(type, (e) => {
+    if (e.target.id !== "recurring-each") setTimeout(updateEachSummaries, 0);
+  });
 });
 
 /* ===================== Upgrade 4: big-task health + week views ===================== */
