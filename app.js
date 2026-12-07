@@ -483,7 +483,6 @@ function renderStats() {
     ? "Nothing on the list today"
     : `${completedToday} of ${planned} done today`;
   document.getElementById("day-progress-fill").style.width = planned === 0 ? "0%" : Math.round((completedToday / planned) * 100) + "%";
-  document.getElementById("day-progress").classList.toggle("full", planned > 0 && completedToday >= planned);
   const streak = computeDayStreak();
   const streakEl = document.getElementById("day-streak");
   streakEl.textContent = streak >= 2 ? `${streak}-day streak` : "";
