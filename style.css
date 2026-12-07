@@ -2004,3 +2004,22 @@ html[data-season="christmas"] .cat-bow, html[data-season="christmas"] .cat-party
 html[data-season="newyear"] .cat-bow, html[data-season="newyear"] .cat-crown { display: none; }
 @media (max-width: 1250px) { .season-trees { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { .season-lights i { animation: none; } }
+
+/* ===== Background sleigh ride (behind the cards) ===== */
+.season-sleigh { display: none; position: fixed; top: 74px; left: 0; width: 330px; z-index: 0; pointer-events: none;
+  filter: blur(1.3px); opacity: 0.8; animation: sleigh-fly 32s linear -9s infinite; }
+html[data-season="christmas"] .season-sleigh { display: block; }
+.season-sleigh svg { display: block; width: 100%; height: auto; }
+.season-sleigh-bob { animation: sleigh-bob 3.4s ease-in-out infinite; }
+@keyframes sleigh-fly { from { transform: translateX(-360px); } to { transform: translateX(calc(100vw + 40px)); } }
+@keyframes sleigh-bob { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(26px) rotate(2deg); } }
+.deer-legs-b { opacity: 0; }
+.deer-legs-a { animation: legs-a 0.5s steps(1, end) infinite; }
+.deer-legs-b { animation: legs-b 0.5s steps(1, end) infinite; }
+@keyframes legs-a { 0% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes legs-b { 0% { opacity: 0; } 50% { opacity: 1; } }
+.sleigh-sparks { animation: light-blink 0.9s steps(2, end) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .season-sleigh { animation: none; transform: translateX(calc(100vw - 380px)); }
+  .season-sleigh-bob, .deer-legs-a, .deer-legs-b, .sleigh-sparks { animation: none; }
+}

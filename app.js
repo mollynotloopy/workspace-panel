@@ -5152,12 +5152,39 @@ function seasonMessage(season) {
 
 const snow = { canvas: null, ctx: null, flakes: [], sparks: [], frame: 0, last: 0, nextBurst: 0, season: "" };
 
+// Pixel art for the background sleigh: [color, x, y, width, height]
+function sleighSvg() {
+  const px = (list, dx = 0) => list.map(([c, x, y, w = 1, h = 1]) => `<rect x="${x + dx}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`).join("");
+  const red = "#c94f4b", dark = "#8f3532", gold = "#f0b93c", fur = "#9a9aa6", white = "#ffffff", ink = "#33303d", hide = "#a8714a", antler = "#6e4a30";
+  const sleigh = [
+    [gold, 2, 19, 22], [gold, 23, 18, 2], [gold, 25, 16, 1, 2], [gold, 6, 17, 1, 2], [gold, 18, 17, 1, 2],
+    ["#b98a5c", 4, 8, 8, 5], ["#5f9e76", 5, 5, 4, 4], [gold, 6, 5, 1, 4], ["#6fa8dc", 9, 6, 3, 3], [white, 10, 6, 1, 3],
+    [fur, 14, 3, 2, 2], [fur, 19, 3, 2, 2], [fur, 14, 5, 7, 5], [fur, 15, 10, 6, 3], [ink, 16, 7], [ink, 19, 7], ["#e89aa8", 17, 8, 2],
+    [red, 15, 2, 5, 2], [red, 13, 2, 2, 2], [white, 12, 4, 2, 2], [white, 14, 4, 7],
+    [red, 3, 12, 20, 5], [red, 1, 8, 4, 9], [red, 22, 10, 3, 7], [red, 24, 9, 2, 2], [gold, 3, 12, 22], [gold, 1, 8, 4], [dark, 3, 16, 22],
+    [antler, 25, 11, 29],
+  ];
+  const deer = (nose) => [
+    [hide, 0, 11, 9, 4], [white, -1, 11, 1, 2], [hide, 7, 8, 3, 4], [hide, 8, 6, 5, 4], [hide, 12, 8, 2, 2], ["#5f9e76", 7, 10, 3], [gold, 8, 11],
+    [antler, 9, 2, 1, 4], [antler, 7, 3, 2], [antler, 11, 3, 1, 3], [antler, 12, 3], [ink, 11, 7], [nose, 13, 8],
+  ];
+  const stride = [[antler, 1, 15, 1, 4], [antler, 3, 15, 1, 3], [antler, 6, 15, 1, 3], [antler, 8, 15, 1, 4]];
+  const tuck = [[antler, 0, 15, 1, 3], [antler, 3, 15, 1, 4], [antler, 6, 15, 1, 4], [antler, 9, 15, 1, 3]];
+  return `<svg viewBox="-12 0 82 21" shape-rendering="crispEdges">
+    <g class="sleigh-sparks">${px([[gold, -3, 17], [white, -6, 14], [gold, -9, 19], [white, -11, 16]])}</g>
+    ${px(sleigh)}${px(deer("#4a3326"), 34)}${px(deer("#ff4d4d"), 52)}
+    <g class="deer-legs-a">${px(stride, 34)}${px(tuck, 52)}</g>
+    <g class="deer-legs-b">${px(tuck, 34)}${px(stride, 52)}</g>
+  </svg>`;
+}
+
 function buildSeasonDecor() {
   const wrap = document.createElement("div");
   wrap.id = "season-decor";
   wrap.setAttribute("aria-hidden", "true");
   const tree = '<svg class="season-tree" viewBox="0 0 11 14" shape-rendering="crispEdges"><path fill="#f0b93c" d="M5 0h1v1h-1z"/><path fill="#3f7d5a" d="M4 1h3v2h-3zM3 3h5v2h-5zM4 5h3v1h-3zM2 6h7v2h-7zM3 8h5v1h-5zM1 9h9v2h-9zM0 11h11v1h-11z"/><path fill="#7a5238" d="M4 12h3v2h-3z"/><path fill="#e06666" d="M4 4h1v1h-1zM7 7h1v1h-1zM2 10h1v1h-1z"/><path fill="#ffd76a" d="M6 2h1v1h-1zM3 7h1v1h-1zM7 10h1v1h-1z"/></svg>';
-  wrap.innerHTML = `<canvas class="season-snow"></canvas>
+  wrap.innerHTML = `<div class="season-sleigh"><div class="season-sleigh-bob">${sleighSvg()}</div></div>
+    <canvas class="season-snow"></canvas>
     <div class="season-lights">${"<i></i>".repeat(60)}</div>
     <div class="season-trees">${tree}${tree}</div>
     <div class="season-bank"></div>`;
