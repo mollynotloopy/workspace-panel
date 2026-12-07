@@ -409,6 +409,11 @@ function renderCalendar() {
     if (dateStr === today) cell.classList.add("today");
     if (dateStr === selectedDate) cell.classList.add("selected");
     cell.innerHTML = `${d}`;
+    // advent countdown: ornaments light up one a day, with a star on the 25th
+    if (dateStr.startsWith("2026-12-") && d <= 25) {
+      cell.classList.add("advent", d === 25 ? "advent-star" : `advent-${d % 3}`);
+      if (d < 25 && dateStr > today) cell.classList.add("advent-waiting");
+    }
     const dayColors = datesCategoryColors[dateStr];
     if (dayColors && dayColors.size) {
       const dotsWrap = document.createElement("div");
@@ -478,6 +483,7 @@ function renderStats() {
     ? "Nothing on the list today"
     : `${completedToday} of ${planned} done today`;
   document.getElementById("day-progress-fill").style.width = planned === 0 ? "0%" : Math.round((completedToday / planned) * 100) + "%";
+  document.getElementById("day-progress").classList.toggle("full", planned > 0 && completedToday >= planned);
   const streak = computeDayStreak();
   const streakEl = document.getElementById("day-streak");
   streakEl.textContent = streak >= 2 ? `${streak}-day streak` : "";
@@ -4302,7 +4308,30 @@ function catSay(text, ms = 2800) {
   catBubbleTimer = setTimeout(() => b.classList.remove("show"), ms);
 }
 const CHEERS = ["Nice work!", "One down!", "Paw-some!", "You did it!", "Woof-derful!", "Keep going!"];
+let lastPointer = null;
+document.addEventListener("pointerdown", (e) => { lastPointer = { x: e.clientX, y: e.clientY }; }, true);
+
+// little burst of presents and snowflakes where the task was ticked
+function winterBurst() {
+  if (!document.documentElement.hasAttribute("data-season")) return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const from = lastPointer || { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  for (let i = 0; i < 16; i++) {
+    const bit = document.createElement("i");
+    bit.className = "winter-bit " + (i % 4 === 0 ? "winter-gift" : "winter-flake");
+    const angle = (i / 16) * 6.283 + Math.random() * 0.4;
+    const reach = 40 + Math.random() * 55;
+    bit.style.left = from.x + "px";
+    bit.style.top = from.y + "px";
+    bit.style.setProperty("--dx", Math.cos(angle) * reach + "px");
+    bit.style.setProperty("--dy", Math.sin(angle) * reach + "px");
+    document.body.appendChild(bit);
+    setTimeout(() => bit.remove(), 1100);
+  }
+}
+
 function catCheer(t) {
+  winterBurst();
   triggerCatCelebrate();
   triggerCatReaction();
   const today = todayStr();
