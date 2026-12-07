@@ -38,7 +38,7 @@ let priorityQueueOrder = loadJSON(PRIORITY_QUEUE_KEY, []);
 let templates = loadJSON(TEMPLATES_KEY, []);
 let reviews = loadJSON(REVIEWS_KEY, {});
 const PREFS_KEY = "molly-panel-prefs-v1";
-const PREF_DEFAULTS = { pomoWork: 25, pomoBreak: 5, remind: false, remindLead: 15, morning: false, morningTime: "08:00" };
+const PREF_DEFAULTS = { pomoWork: 25, pomoBreak: 5, remind: false, remindLead: 15, morning: false, morningTime: "08:00", season: true };
 let prefs = { ...PREF_DEFAULTS, ...loadJSON(PREFS_KEY, {}) };
 function savePrefs() {
   localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
@@ -5123,9 +5123,145 @@ document.getElementById("dl-cat").addEventListener("change", (e) => { e.target.b
 document.getElementById("dl-more").addEventListener("click", () => { doneLogSpan += 14; renderDoneLog(); });
 document.querySelector('.tab[data-tab="donelog"]').addEventListener("click", () => renderDoneLog());
 
+/* ===================== Winter season: snow, Christmas, New Year ===================== */
+const CHRISTMAS_UNTIL = "2026-12-26";
+const NEWYEAR_UNTIL = "2027-01-05";
+
+function currentSeason() {
+  // ?season=christmas|newyear|winter previews a look without waiting for the date
+  const preview = new URLSearchParams(location.search).get("season");
+  if (["christmas", "newyear", "winter"].includes(preview)) return preview;
+  const d = todayStr();
+  if (d <= CHRISTMAS_UNTIL) return "christmas";
+  if (d <= NEWYEAR_UNTIL) return "newyear";
+  return "winter";
+}
+
+function seasonMessage(season) {
+  const daysTo = (iso) => Math.round((new Date(iso + "T00:00:00") - new Date(todayStr() + "T00:00:00")) / 86400000);
+  if (season === "christmas") {
+    const n = daysTo("2026-12-25");
+    return n > 1 ? `${n} sleeps until Christmas` : n === 1 ? "It's Christmas Eve!" : "Merry Christmas!";
+  }
+  if (season === "newyear") {
+    const n = daysTo("2027-01-01");
+    return n > 1 ? `${n} days until 2027` : n === 1 ? "2027 starts tomorrow!" : "Happy New Year 2027!";
+  }
+  return "Cozy snow day";
+}
+
+const snow = { canvas: null, ctx: null, flakes: [], sparks: [], frame: 0, last: 0, nextBurst: 0, season: "" };
+
+function buildSeasonDecor() {
+  const wrap = document.createElement("div");
+  wrap.id = "season-decor";
+  wrap.setAttribute("aria-hidden", "true");
+  const tree = '<svg class="season-tree" viewBox="0 0 11 14" shape-rendering="crispEdges"><path fill="#f0b93c" d="M5 0h1v1h-1z"/><path fill="#3f7d5a" d="M4 1h3v2h-3zM3 3h5v2h-5zM4 5h3v1h-3zM2 6h7v2h-7zM3 8h5v1h-5zM1 9h9v2h-9zM0 11h11v1h-11z"/><path fill="#7a5238" d="M4 12h3v2h-3z"/><path fill="#e06666" d="M4 4h1v1h-1zM7 7h1v1h-1zM2 10h1v1h-1z"/><path fill="#ffd76a" d="M6 2h1v1h-1zM3 7h1v1h-1zM7 10h1v1h-1z"/></svg>';
+  wrap.innerHTML = `<canvas class="season-snow"></canvas>
+    <div class="season-lights">${"<i></i>".repeat(60)}</div>
+    <div class="season-trees">${tree}${tree}</div>
+    <div class="season-bank"></div>`;
+  document.body.appendChild(wrap);
+  const line = document.createElement("p");
+  line.className = "season-line";
+  line.id = "season-line";
+  document.getElementById("greeting-text").after(line);
+  snow.canvas = wrap.querySelector("canvas");
+  snow.ctx = snow.canvas.getContext("2d");
+  window.addEventListener("resize", () => { sizeSnow(); if (!snow.frame) drawSnow(0); });
+}
+
+function sizeSnow() {
+  const w = window.innerWidth, h = window.innerHeight;
+  snow.canvas.width = w;
+  snow.canvas.height = h;
+  const count = Math.min(140, Math.round(w / 10));
+  snow.flakes = Array.from({ length: count }, () => {
+    const size = 2 + Math.floor(Math.random() * 3);
+    return { x: Math.random() * w, y: Math.random() * h, size, speed: 12 + size * 9 + Math.random() * 14, phase: Math.random() * 6.28 };
+  });
+}
+
+function drawSnow(dt) {
+  const { ctx, canvas } = snow;
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = document.documentElement.getAttribute("data-time-theme") === "morning" ? "#8fbbe0" : "#ffffff";
+  ctx.globalAlpha = 0.75;
+  snow.flakes.forEach(f => {
+    f.y += f.speed * dt;
+    f.phase += dt;
+    f.x += Math.sin(f.phase) * 14 * dt;
+    if (f.y > h) { f.y = -f.size; f.x = Math.random() * w; }
+    const x = Math.round(f.x), y = Math.round(f.y), s = f.size;
+    if (s === 4) { ctx.fillRect(x + 2, y, 2, 6); ctx.fillRect(x, y + 2, 6, 2); }
+    else ctx.fillRect(x, y, s, s);
+  });
+  snow.sparks = snow.sparks.filter(p => (p.life -= dt) > 0);
+  snow.sparks.forEach(p => {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 40 * dt;
+    ctx.globalAlpha = Math.min(1, p.life);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(Math.round(p.x), Math.round(p.y), 4, 4);
+  });
+  ctx.globalAlpha = 1;
+}
+
+function burstFirework() {
+  const colors = ["#f0b93c", "#e06c8b", "#6fa8dc", "#8bbf8a", "#b48be0"];
+  const color = colors[Math.floor(Math.random() * colors.length)];
+  const x = window.innerWidth * (0.1 + Math.random() * 0.8);
+  const y = window.innerHeight * (0.08 + Math.random() * 0.3);
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * 6.283, v = 40 + Math.random() * 60;
+    snow.sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1.1 + Math.random() * 0.5, color });
+  }
+}
+
+function snowTick(now) {
+  const dt = snow.last ? Math.min(0.05, (now - snow.last) / 1000) : 0;
+  snow.last = now;
+  if (snow.season === "newyear" && now > snow.nextBurst) {
+    burstFirework();
+    snow.nextBurst = now + 2500 + Math.random() * 3500;
+  }
+  drawSnow(dt);
+  snow.frame = requestAnimationFrame(snowTick);
+}
+
+function applySeason() {
+  if (!snow.canvas) buildSeasonDecor();
+  const on = prefs.season !== false;
+  const season = on ? currentSeason() : "";
+  const toggle = document.getElementById("pref-season");
+  if (toggle) toggle.checked = on;
+  document.getElementById("season-line").textContent = on ? seasonMessage(season) : "";
+  if (season === snow.season) return;
+  snow.season = season;
+  if (season) document.documentElement.setAttribute("data-season", season);
+  else document.documentElement.removeAttribute("data-season");
+  cancelAnimationFrame(snow.frame);
+  snow.frame = 0;
+  snow.last = 0;
+  snow.sparks = [];
+  if (!season) return;
+  sizeSnow();
+  // people who ask their device for less motion get still snowflakes
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) drawSnow(0);
+  else snow.frame = requestAnimationFrame(snowTick);
+}
+
+document.getElementById("pref-season").addEventListener("change", (e) => {
+  prefs.season = e.target.checked;
+  savePrefs();
+  applySeason();
+});
+
 let lastRenderErrorAt = 0;
 function renderAll() {
-  [renderGreeting, renderCalendar, renderStats, populateCategorySelects, renderTasks, renderPriorityQueue, renderWeek, populateTemplateSelects, renderReviewNudge, renderMoveBanner, populateTimerTaskSelect, renderSessionList, renderAchievements, renderSummary, renderNextAchievement, renderUpgrade3, renderDoneLog].forEach(fn => {
+  [renderGreeting, renderCalendar, renderStats, populateCategorySelects, renderTasks, renderPriorityQueue, renderWeek, populateTemplateSelects, renderReviewNudge, renderMoveBanner, populateTimerTaskSelect, renderSessionList, renderAchievements, renderSummary, renderNextAchievement, renderUpgrade3, renderDoneLog, applySeason].forEach(fn => {
     try { fn(); } catch (e) {
       console.error("render failed:", fn.name, e);
       if (Date.now() - lastRenderErrorAt > 8000) {

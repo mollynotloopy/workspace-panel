@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=28" />
+<link rel="stylesheet" href="style.css?v=29" />
 </head>
 <body>
 
@@ -674,6 +674,13 @@
     </section>
 
     <section class="settings-section">
+      <h3>Look</h3>
+      <div class="settings-row pref-row">
+        <label class="merge-toggle"><input type="checkbox" id="pref-season" /> Snow &amp; holiday decorations</label>
+      </div>
+    </section>
+
+    <section class="settings-section">
       <h3>Focus &amp; reminders</h3>
       <div class="settings-row pref-row">
         <label>Pomodoro: work <input type="number" id="pref-pomo-work" min="5" max="90" /> min</label>
@@ -768,6 +775,10 @@
     <polygon points="0,8 0,3 3,6 7,1 11,6 14,3 14,8" fill="#f0b93c" stroke="#c9932a" stroke-width="0.3"/>
     <rect x="6" y="2.6" width="2" height="2" fill="#e08585"/>
   </svg>
+  <svg class="cat-accessory cat-santa" viewBox="0 0 12 9" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+    <path fill="#d9534f" d="M4 1h5v1h-5zM3 2h7v1h-7zM2 3h6v1h-6zM9 3h2v2h-2zM2 4h6v2h-6z"/>
+    <path fill="#ffffff" d="M9 5h3v3h-3zM1 6h8v2h-8z"/>
+  </svg>
   <svg class="cat-heart" id="cat-heart" viewBox="0 0 5 5" xmlns="http://www.w3.org/2000/svg">
     <rect x="1" y="0" width="1" height="1" fill="#e0708a"/>
     <rect x="3" y="0" width="1" height="1" fill="#e0708a"/>
@@ -780,6 +791,6 @@
 </div>
 
 <script src="firebase-config.js?v=1"></script>
-<script src="app.js?v=38"></script>
+<script src="app.js?v=39"></script>
 </body>
 </html>
