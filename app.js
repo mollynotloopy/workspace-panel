@@ -4301,7 +4301,7 @@ function catSay(text, ms = 2800) {
   clearTimeout(catBubbleTimer);
   catBubbleTimer = setTimeout(() => b.classList.remove("show"), ms);
 }
-const CHEERS = ["Nice work!", "One down!", "Purr-fect!", "You did it!", "Meow-velous!", "Keep going!"];
+const CHEERS = ["Nice work!", "One down!", "Paw-some!", "You did it!", "Woof-derful!", "Keep going!"];
 function catCheer(t) {
   triggerCatCelebrate();
   triggerCatReaction();
@@ -4331,7 +4331,7 @@ function updateCatMood(justWoke) {
   const sleepy = !working && (idle > 8 * 60 * 1000 || (night && idle > 2 * 60 * 1000));
   catAsleep = sleepy;
   cat.classList.toggle("sleepy", sleepy);
-  if (justWoke) catSay("mrrp?", 1800);
+  if (justWoke) catSay("woof?", 1800);
 }
 setInterval(updateCatMood, 15 * 1000);
 
@@ -5280,7 +5280,7 @@ if (freeTimer.startedAt && !timerRunning) {
   document.querySelector('.timer-mode-btn[data-timer-mode="free"]').click();
 }
 checkAchievements();
-initCatDrag();
+initMascot();
 updateCatAccessories();
 renderSceneStars();
 applyTimeTheme();
@@ -5348,63 +5348,8 @@ function triggerCatCelebrate() {
   img.classList.add("celebrate");
 }
 
-/* ===================== Draggable cat mascot ===================== */
-function initCatDrag() {
-  const cat = document.getElementById("pixel-cat");
-  if (!cat) return;
-
-  const CAT_POS_KEY = "molly-panel-cat-pos-v1";
-  const saved = loadJSON(CAT_POS_KEY, null);
-
-  if (saved) {
-    cat.style.left = saved.left + "px";
-    cat.style.top = saved.top + "px";
-  } else {
-    cat.style.left = (window.innerWidth - 130) + "px";
-    cat.style.top = (window.innerHeight - 130) + "px";
-  }
-
-  let dragging = false;
-  let moved = false;
-  let offsetX = 0;
-  let offsetY = 0;
-  let startX = 0;
-  let startY = 0;
-
-  cat.addEventListener("pointerdown", (e) => {
-    dragging = true;
-    moved = false;
-    startX = e.clientX;
-    startY = e.clientY;
-    cat.classList.add("dragging");
-    cat.setPointerCapture(e.pointerId);
-    const rect = cat.getBoundingClientRect();
-    offsetX = e.clientX - rect.left;
-    offsetY = e.clientY - rect.top;
-  });
-
-  cat.addEventListener("pointermove", (e) => {
-    if (!dragging) return;
-    if (Math.abs(e.clientX - startX) > 4 || Math.abs(e.clientY - startY) > 4) moved = true;
-    let newLeft = e.clientX - offsetX;
-    let newTop = e.clientY - offsetY;
-    newLeft = Math.max(0, Math.min(window.innerWidth - cat.offsetWidth, newLeft));
-    newTop = Math.max(0, Math.min(window.innerHeight - cat.offsetHeight, newTop));
-    cat.style.left = newLeft + "px";
-    cat.style.top = newTop + "px";
-  });
-
-  function endDrag() {
-    if (!dragging) return;
-    dragging = false;
-    cat.classList.remove("dragging");
-    localStorage.setItem(CAT_POS_KEY, JSON.stringify({
-      left: parseFloat(cat.style.left),
-      top: parseFloat(cat.style.top),
-    }));
-    if (!moved) triggerCatReaction();
-  }
-
-  cat.addEventListener("pointerup", endDrag);
-  cat.addEventListener("pointercancel", endDrag);
+/* ===================== Corner mascot ===================== */
+function initMascot() {
+  const mascot = document.getElementById("pixel-cat");
+  if (mascot) mascot.addEventListener("click", triggerCatReaction);
 }
