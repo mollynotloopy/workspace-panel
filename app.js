@@ -271,7 +271,70 @@ function loadTasks() {
   return [];
 }
 
+// A task follows its checklist: any subtask ticked = ongoing, all ticked = completed.
+// It only reacts when the ticks change, so a status you pick yourself is left alone.
+function syncStatusFromSteps() {
+  tasks.forEach(t => {
+    const total = (t.subtasks || []).length;
+    if (!total) { delete t.stepSig; return; }
+    const done = t.subtasks.filter(x => x.done).length;
+    const sig = `${done}/${total}`;
+    if (t.stepSig === sig) return;
+    const before = t.stepSig ? t.stepSig.split("/").map(Number) : null;
+    t.stepSig = sig;
+    const wasAllDone = !!before && before[1] > 0 && before[0] === before[1];
+    if (done === total) {
+      if (t.completed) return;
+      const today = todayStr();
+      t.completed = true;
+      t.status = "completed";
+      t.completedOn = t.subtasks.map(x => x.doneOn || "").sort().pop() || today;
+      t.completedAt = t.completedOn === today ? new Date().toISOString() : null;
+      // celebrate ticks made just now, not ones found when the app first loads this rule
+      if (before) setTimeout(() => finishFromSteps(t), 0);
+      else setTimeout(renderAll, 0);
+      return;
+    }
+    if (t.completed) {
+      if (!wasAllDone) return; // you completed it by hand with steps left over
+      t.completed = false;
+      t.completedOn = null;
+      t.completedAt = null;
+      t.status = done ? "ongoing" : "not-started";
+    } else if (done && (!t.status || t.status === "not-started")) {
+      t.status = "ongoing";
+    } else if (!done && before && before[0] > 0 && t.status === "ongoing") {
+      t.status = "not-started";
+    } else return;
+    setTimeout(renderAll, 0);
+  });
+}
+
+function finishFromSteps(t) {
+  if (!t.completed) return;
+  // keep any paused timer time for this task, as ticking the task itself would
+  if (timerBankedSeconds[t.id] && !(timerRunning && timerTaskId === t.id)) {
+    sessions.push({ id: uid(), taskId: t.id, category: t.category, date: todayStr(), minutes: Math.max(1, Math.round(timerBankedSeconds[t.id] / 60)) });
+    saveSessions();
+    delete timerBankedSeconds[t.id];
+    saveTimerBank();
+    if (timerTaskId === t.id) timerSeconds = 0;
+  }
+  if (timerTaskId === t.id && !timerRunning) {
+    timerTaskId = "";
+    document.getElementById("pomodoro-task-select").value = "";
+    document.getElementById("timer-toggle").disabled = true;
+    document.getElementById("timer-complete").style.display = "none";
+    updateTimerDisplay();
+  }
+  renderAll();
+  checkAchievements();
+  showSimpleToast("Task completed", `All subtasks of “${t.title}” are ticked.`);
+  catCheer(t);
+}
+
 function saveTasks() {
+  syncStatusFromSteps();
   if (reconcileStepTime()) {
     localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions));
     setTimeout(() => { try { renderStats(); renderSessionList(); renderSummary(); renderWeek(); renderDoneLog(); } catch (_) {} }, 0);
@@ -2049,7 +2112,7 @@ function finishTimedStep(task, step, minutes) {
   renderAll();
   updateTimerDisplay();
   const left = task.subtasks.filter(x => !x.done).length;
-  showSimpleToast("Subtask finished", `“${step.text}” ticked · ${minutes} min logged. ${left ? left + " left." : "All subtasks done — set the task to Completed when you're ready."}`);
+  showSimpleToast("Subtask finished", `“${step.text}” ticked · ${minutes} min logged. ${left ? left + " left." : "All subtasks done, so the task is completed."}`);
   checkAchievements();
   catCheer(task);
 }
