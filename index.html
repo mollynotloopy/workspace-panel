@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=39" />
+<link rel="stylesheet" href="style.css?v=40" />
 </head>
 <body>
 
@@ -595,7 +595,7 @@
           </select>
         </label>
         <div class="field" id="actual-minutes-field">
-          <span>Time logged today (minutes) <small class="field-hint">includes timer + finished steps; editing replaces, never adds</small></span>
+          <span><span id="actual-minutes-label">Time logged today (minutes)</span> <small class="field-hint">includes timer + finished steps; editing replaces, never adds<span id="actual-minutes-total"></span></small></span>
           <input type="number" id="task-actual-minutes" min="0" step="1" placeholder="e.g. 25" />
         </div>
       </div>
@@ -784,6 +784,6 @@
 </div>
 
 <script src="firebase-config.js?v=1"></script>
-<script src="app.js?v=46"></script>
+<script src="app.js?v=47"></script>
 </body>
 </html>

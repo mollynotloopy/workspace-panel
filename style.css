@@ -660,7 +660,8 @@ select {
 .overdue-dot { background: var(--pri-high); }
 .completed-heading { color: var(--text-sub); }
 .completed-dot { background: var(--text-sub); }
-.task-side .task-estimate { margin-top: 2px; }
+.task-side .task-estimate, .task-side .task-spent { margin-top: 2px; }
+.task-side .task-spent { font-weight: 600; white-space: nowrap; }
 
 .empty-state {
   text-align: center;

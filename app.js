@@ -980,7 +980,9 @@ function renderTaskItem(t, showCategory) {
     const info = dueLabelInfo(t);
     sideParts.push(`<div class="task-due${info.cls}">${info.text}</div>`);
   }
-  if (t.estimate) sideParts.push(`<div class="task-estimate">${t.estimate} min</div>`);
+  const spent = t.completed ? totalMinutesFor(t.id) : 0;
+  if (spent) sideParts.push(`<div class="task-spent" title="Time logged on this task">&#9201; ${formatMinutesLabel(spent)}</div>`);
+  else if (t.estimate) sideParts.push(`<div class="task-estimate">${t.estimate} min</div>`);
 
   let snoozeTarget = null;
   if (!t.completed && t.dueDate && t.dueDate <= today) {
@@ -1216,9 +1218,16 @@ function openModal(taskId = null) {
   document.getElementById("task-status-select").value = t ? getTaskStatus(t) : "not-started";
   {
     const am = document.getElementById("task-actual-minutes");
-    const logged = t ? todaysMinutesFor(t.id) : 0;
+    const day = timeDayFor(t);
+    const logged = t ? minutesLogged(day, t.id) : 0;
     am.value = logged > 0 ? logged : "";
     am.dataset.orig = logged;
+    am.dataset.day = day;
+    const total = t ? totalMinutesFor(t.id) : 0;
+    document.getElementById("actual-minutes-label").textContent = day === todayStr()
+      ? "Time logged today (minutes)"
+      : `Time logged on ${new Date(day + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} (minutes)`;
+    document.getElementById("actual-minutes-total").textContent = total > logged ? ` · ${formatMinutesLabel(total)} in total` : "";
   }
 
   const deleteBtn = document.getElementById("delete-task-btn");
@@ -1519,11 +1528,11 @@ form.addEventListener("submit", (e) => {
       targetTask.completedAt = null;
     }
     {
-      // the field shows today's total for this task (timer + manual); saving replaces it instead of adding
+      // the field shows one day's total for this task (timer + manual); saving replaces it instead of adding
       const raw = document.getElementById("task-actual-minutes").value.trim();
       const orig = Number(document.getElementById("task-actual-minutes").dataset.orig) || 0;
       const want = raw === "" ? 0 : Math.max(0, manualMinutes || 0);
-      if (want !== orig) setTodayMinutes(targetTask.id, want, targetTask);
+      if (want !== orig) setDayMinutes(document.getElementById("task-actual-minutes").dataset.day || todayStr(), targetTask.id, want, targetTask);
     }
     if (editScope !== "series") {
       const steps = cleanSubtasks(modalSubtasks, false);
@@ -5003,7 +5012,17 @@ function migrateStepDoneDates() {
 function minutesLogged(day, taskId) {
   return sessions.filter(s => s.date === day && s.taskId === taskId).reduce((a, s) => a + (Number(s.minutes) || 0), 0);
 }
-function todaysMinutesFor(taskId) { return minutesLogged(todayStr(), taskId); }
+function totalMinutesFor(taskId) {
+  return sessions.filter(s => s.taskId === taskId).reduce((a, s) => a + (Number(s.minutes) || 0), 0);
+}
+// the day the task window's time field edits: today, or for a finished task the day its time sits on
+function timeDayFor(t) {
+  const today = todayStr();
+  if (!t || !t.completed || !t.completedOn) return today;
+  if (minutesLogged(t.completedOn, t.id) > 0) return t.completedOn;
+  const days = sessions.filter(s => s.taskId === t.id && Number(s.minutes) > 0).map(s => s.date).sort();
+  return days.length ? days[days.length - 1] : t.completedOn;
+}
 // replace one day's logged time for a task with a single consolidated session
 function setDayMinutes(day, taskId, minutes, task) {
   const edited = task || tasks.find(x => x.id === taskId);
@@ -5255,7 +5274,9 @@ function renderDoneLog() {
         row.className = "dl-step";
         row.style.borderLeftColor = getCategoryColor(t.category);
         const mins = sessions.filter(s => s.date === day && s.taskId === t.id).reduce((a, s) => a + (Number(s.minutes) || 0), 0);
-        row.innerHTML = `<span class="sub-box done is-static">&#10003;</span><span class="dl-text">${escapeHtml(t.title)}<small>${escapeHtml(t.category || "")}${mins ? " · " + formatMinutesLabel(mins) + " that day" : ""}</small></span>`;
+        const total = totalMinutesFor(t.id);
+        const timeText = !total ? "" : total === mins ? " · " + formatMinutesLabel(mins) : mins ? ` · ${formatMinutesLabel(mins)} that day, ${formatMinutesLabel(total)} in total` : ` · ${formatMinutesLabel(total)} in total`;
+        row.innerHTML = `<span class="sub-box done is-static">&#10003;</span><span class="dl-text">${escapeHtml(t.title)}<small>${escapeHtml(t.category || "")}${timeText}</small></span>`;
         row.addEventListener("click", () => openModal(t.id));
         card.appendChild(row);
       });
