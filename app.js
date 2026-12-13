@@ -537,8 +537,7 @@ function renderStats() {
   document.getElementById("stat-awaiting").textContent = awaiting;
   document.getElementById("stat-priority").textContent = highPriority;
   document.getElementById("stat-time").textContent = timeLabel;
-  document.getElementById("stat-worked").textContent = workedLabel;
-  document.getElementById("stat-done").textContent = completedToday;
+  renderDayStats(workedLabel, completedToday);
 
   const overdueOpen = incomplete.filter(t => t.dueDate && t.dueDate < today).length;
   const planned = completedToday + awaiting + overdueOpen;
@@ -550,6 +549,44 @@ function renderStats() {
   const streakEl = document.getElementById("day-streak");
   streakEl.textContent = streak >= 2 ? `${streak}-day streak` : "";
   streakEl.style.display = streak >= 2 ? "inline-block" : "none";
+}
+
+// the day the calendar is showing, when it is one that can already have time on it
+function pickedPastDay() { return selectedDate && selectedDate < todayStr() ? selectedDate : ""; }
+
+// Worked / Completed cards follow the day picked on the calendar
+function renderDayStats(todayWorked, todayDone) {
+  const past = pickedPastDay();
+  const short = past ? new Date(past + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+  const worked = past ? sessions.filter(s => s.date === past).reduce((a, s) => a + (Number(s.minutes) || 0), 0) : 0;
+  const done = past ? tasks.filter(t => t.completed && t.completedOn === past).length : 0;
+  document.getElementById("stat-worked-label").textContent = past ? `Worked ${short}` : "Worked Today";
+  document.getElementById("stat-done-label").textContent = past ? `Completed ${short}` : "Completed Today";
+  document.getElementById("stat-worked").textContent = past ? formatMinutesLabel(worked) : todayWorked;
+  document.getElementById("stat-done").textContent = past ? done : todayDone;
+
+  const box = document.getElementById("day-summary");
+  const show = !!selectedDate && selectedDate <= todayStr();
+  box.style.display = show ? "flex" : "none";
+  if (!show) return;
+  const steps = finishedStepsOn(selectedDate, "").length;
+  const mins = past ? worked : minutesDayTotal(selectedDate);
+  const count = past ? done : todayDone;
+  document.getElementById("day-summary-date").textContent = new Date(selectedDate + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+  document.getElementById("day-summary-text").textContent =
+    `${formatMinutesLabel(mins)} worked · ${count} task${count === 1 ? "" : "s"} done${steps ? ` · ${steps} subtask${steps === 1 ? "" : "s"}` : ""}`;
+}
+function minutesDayTotal(day) { return sessions.filter(s => s.date === day).reduce((a, s) => a + (Number(s.minutes) || 0), 0); }
+
+// mark a task finished on a chosen day (or take that back)
+function setDoneOnDay(t, day, done) {
+  t.completed = done;
+  t.status = done ? "completed" : minutesLogged(day, t.id) > 0 || (t.subtasks || []).some(x => x.done) ? "ongoing" : "not-started";
+  t.completedOn = done ? day : null;
+  t.completedAt = done ? new Date(day + "T12:00:00").toISOString() : null;
+  saveTasks();
+  checkAchievements();
+  if (done) catCheer(t);
 }
 
 function formatMinutesLabel(totalMinutes) {
@@ -5034,6 +5071,15 @@ function renderWorked() {
     row.innerHTML = `<span class="worked-name"><b>${escapeHtml(title)}</b><small>${escapeHtml(cat)}${done ? " · completed" : ""}</small>${steps.map(f => `<span class="worked-stepline"><button type="button" class="sub-box done" data-i="${f.i}" title="Untick this subtask">&#10003;</button>${escapeHtml(f.x.text)}</span>`).join("")}${todo.map(p => `<span class="worked-stepline is-open"><button type="button" class="sub-box" data-i="${p.i}" title="Tick: logs its time on this day">&#10003;</button>${escapeHtml(p.x.text)}${p.x.minutes ? " · " + formatMinutesLabel(Number(p.x.minutes)) : ""}</span>`).join("")}</span>
       <input type="number" min="0" step="1" value="${mins}" title="Minutes on this day" /><span class="worked-unit">min</span>
       <button type="button" class="sub-del" title="Remove this day's time">&times;</button>`;
+    if (t && (!t.completed || t.completedOn === day)) {
+      const mark = document.createElement("button");
+      mark.type = "button";
+      mark.className = "worked-done" + (done ? " is-done" : "");
+      mark.textContent = done ? "\u2713 Done" : "Mark done";
+      mark.title = done ? "Undo: not finished after all" : "Finished on this day";
+      mark.addEventListener("click", () => { setDoneOnDay(t, day, !done); refreshAfterWorkedEdit(); });
+      row.querySelector(".worked-name").appendChild(mark);
+    }
     const inp = row.querySelector("input");
     inp.addEventListener("change", () => { setDayMinutes(day, id, parseInt(inp.value, 10) || 0, t); refreshAfterWorkedEdit(); });
     row.querySelector(".sub-del").addEventListener("click", () => { setDayMinutes(day, id, 0, t); refreshAfterWorkedEdit(); });
@@ -5070,10 +5116,15 @@ function renderWorkedSteps() {
   const sel = document.getElementById("worked-add-step");
   const open = t ? (t.subtasks || []).filter(x => !x.done) : [];
   sel.style.display = open.length ? "" : "none";
+  document.getElementById("worked-existing-done-wrap").style.display = t && !t.completed ? "" : "none";
+  if (!t || t.completed) document.getElementById("worked-existing-done").checked = false;
   sel.innerHTML = `<option value="">No subtask</option>` + open.map(x => `<option value="${x.id}">Finished: ${escapeHtml(x.text)}</option>`).join("");
 }
-document.getElementById("stat-worked-card").addEventListener("click", () => openWorked());
-document.getElementById("stat-worked-card").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openWorked(); } });
+document.getElementById("stat-worked-card").addEventListener("click", () => openWorked(pickedPastDay() || todayStr()));
+document.getElementById("stat-worked-card").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openWorked(pickedPastDay() || todayStr()); } });
+document.getElementById("stat-done-card").addEventListener("click", () => openWorked(pickedPastDay() || todayStr()));
+document.getElementById("stat-done-card").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openWorked(pickedPastDay() || todayStr()); } });
+document.getElementById("day-summary-open").addEventListener("click", () => openWorked(selectedDate || todayStr()));
 document.getElementById("daily-bars").addEventListener("click", (e) => {
   const col = e.target.closest(".daily-bar-col");
   if (!col) return;
@@ -5121,9 +5172,12 @@ document.getElementById("worked-add-btn").addEventListener("click", () => {
   if (document.getElementById("worked-add-task").value === "__new") { addTaskToDay(day, m); return; }
   const t = tasks.find(x => x.id === document.getElementById("worked-add-task").value);
   const x = t && (t.subtasks || []).find(s => s.id === document.getElementById("worked-add-step").value);
-  if (!t || (!x && !(m > 0))) { showSimpleToast("Nothing to add", "Pick a task, then enter minutes or choose a finished subtask."); return; }
+  const finish = !!t && !t.completed && document.getElementById("worked-existing-done").checked;
+  if (!t || (!x && !(m > 0) && !finish)) { showSimpleToast("Nothing to add", "Pick a task, then enter minutes, choose a finished subtask or tick completed."); return; }
   if (x) { x.done = true; x.doneOn = day; x.credit = true; if (m > 0) x.timed = true; saveTasks(); }
   if (m > 0) setDayMinutes(day, t.id, minutesLogged(day, t.id) + m, t);
+  if (finish && !t.completed) setDoneOnDay(t, day, true);
+  document.getElementById("worked-existing-done").checked = false;
   document.getElementById("worked-add-min").value = "";
   refreshAfterWorkedEdit();
 });

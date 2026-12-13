@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=38" />
+<link rel="stylesheet" href="style.css?v=39" />
 </head>
 <body>
 
@@ -77,11 +77,11 @@
         <span class="stat-value" id="stat-time">0h</span>
       </div>
       <div class="card stat-card stat-clickable" id="stat-worked-card" role="button" tabindex="0" title="See and edit today's time per task">
-        <span class="stat-label">Worked Today</span>
+        <span class="stat-label" id="stat-worked-label">Worked Today</span>
         <span class="stat-value" id="stat-worked">0h</span>
       </div>
-      <div class="card stat-card">
-        <span class="stat-label">Completed Today</span>
+      <div class="card stat-card stat-clickable" id="stat-done-card" role="button" tabindex="0" title="See what was done and log time">
+        <span class="stat-label" id="stat-done-label">Completed Today</span>
         <span class="stat-value" id="stat-done">0</span>
       </div>
     </section>
@@ -110,6 +110,11 @@
             <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
           </div>
           <div class="calendar-grid" id="calendar-grid"></div>
+          <div class="day-summary" id="day-summary" style="display:none;">
+            <strong id="day-summary-date"></strong>
+            <span id="day-summary-text"></span>
+            <button type="button" class="btn-secondary" id="day-summary-open">See &amp; log time</button>
+          </div>
           <button class="text-btn" id="cal-clear" style="display:none;">Show all tasks</button>
         </section>
 
@@ -641,6 +646,7 @@
       </div>
       <select id="worked-add-step" style="display:none;"></select>
       <input type="number" id="worked-add-min" min="1" step="1" placeholder="min" />
+      <label class="merge-toggle" id="worked-existing-done-wrap" style="display:none;"><input type="checkbox" id="worked-existing-done" /> completed this day</label>
       <button type="button" class="btn-secondary" id="worked-add-btn">Add</button>
     </div>
   </div>
@@ -778,6 +784,6 @@
 </div>
 
 <script src="firebase-config.js?v=1"></script>
-<script src="app.js?v=45"></script>
+<script src="app.js?v=46"></script>
 </body>
 </html>
